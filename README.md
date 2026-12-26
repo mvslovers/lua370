@@ -28,9 +28,13 @@ default of the C library is 256 KB). The last 32 KB of the stack are kept back
 for the work done on the deepest level and for the message handler; a program
 with less than 64 KB keeps back half of its stack.
 
-**Restriction:** code running in a `cthread` is on a stack of its own, whose
-bounds are not available. There only the count limit applies, so give such a
-thread enough stack for 200 nested calls.
+`lua_dump` walks nested functions and can therefore raise "C stack overflow",
+although the Lua manual says it raises no errors: a C program should call it
+in protected mode.
+
+**Restriction:** code running in a `cthread`, or in a module started through
+`@@crtm`, is on a stack of its own, whose bounds are not available. There only
+the count limit applies, so give it enough stack for 200 nested calls.
 
 The tests in `test/mvs/` measure this on MVS (`mbt test --mvs`).
 
@@ -44,7 +48,7 @@ run on MVS to build it.
 ### Prerequisites
 
 - The **cc370** host toolchain, 1.4.0 or later (a GCC 3.4.6 fork: `cc370`,
-  `as370`, `ar370`, `ld370`), with the **libc370** 2.4.1 or later sysroot
+  `as370`, `ar370`, `ld370`), with the **libc370** 2.6.1 or later sysroot
   installed into it (the C runtime plus `mvs/racf.h` / `ibm/mvs/ihaacee.h`).
 - **mbt** 3.0 on your `PATH` (a single binary from the
   [mbt releases](https://github.com/mvslovers/mbt/releases)). `mbt doctor`
