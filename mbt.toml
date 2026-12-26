@@ -37,3 +37,22 @@ headers = [
 	"include/lua.hpp",
 	"include/lprefix.h",
 ]
+
+[tests]
+rent = false
+reus = false
+
+# MVS only: the tests read the program properties area.
+[test.TSTSTK]
+host = false
+sources = ["test/mvs/tststk.c", "src/*.c"]
+fixtures = { LUAFIX = ["test/fixtures/small"] }
+
+[test.TSTSTKC]
+host = false
+sources = ["test/mvs/tststkc.c", "src/*.c"]
+
+[test.TSTSTKH]
+host = false
+sources = ["test/mvs/tststkh.c", "src/*.c"]
+fixtures = { LUAFIX = ["test/fixtures/small"] }
