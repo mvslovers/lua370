@@ -70,9 +70,13 @@ static unsigned stk_peak(void)
 
 #define NOLEAF "local function leaf() end\n"
 
-/* stack-hungry work on every level */
+/* stack-hungry work on every level.  A number written to a file takes
+   another path than a string; the file is a dummy, so the test output
+   stays readable. */
 #define LEAF \
+    "io.output((assert(io.open(\"'NULLFILE'\", 'w'))))\n" \
     "local function leaf()\n" \
+    "  io.write(1.5)\n" \
     "  pcall(string.format, '%10.3f|%s|%q', 1.5, 'x', 'y\\n')\n" \
     "  pcall(os.date, '%c')\n" \
     "  pcall(string.find, ('a'):rep(300), ('a?'):rep(199))\n" \
@@ -521,16 +525,17 @@ static void stk_run(const stkcase *c, int full)
            c->name, peak, (int)(size - peak), depth, status, msg);
 
     mindepth = full ? c->fulldepth : c->mindepth;
-    sprintf(what, "%s: ends as expected", c->name);
+    snprintf(what, sizeof(what), "%s: ends as expected", c->name);
     want = c->want;
     if (full && strcmp(c->name, "pattern-deep") == 0)
         want = OVF;         /* room enough: only the count stops it */
     if (full && strcmp(c->name, "dump99") == 0)
         want = "nil";       /* room enough to compile it */
     CHECK(status == LUA_OK && stk_matches(msg, want), what);
-    sprintf(what, "%s: depth %d, at least %d", c->name, depth, mindepth);
+    snprintf(what, sizeof(what), "%s: depth %d, at least %d",
+             c->name, depth, mindepth);
     CHECK(depth >= mindepth, what);
-    sprintf(what, "%s: 16 KB of the stack stay free", c->name);
+    snprintf(what, sizeof(what), "%s: 16 KB of the stack stay free", c->name);
     CHECK(peak + STK_DISTANCE <= size, what);
     lua_close(L);
 }
