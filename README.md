@@ -13,6 +13,27 @@ This project is maintained as part of the [mvslovers](https://github.com/mvslove
 - Dynamic module loading
 - EBCDIC-compatible (the lexer uses `LUA_USE_CTYPE=1` for EBCDIC source)
 
+## Recursion and the C stack
+
+Calls that nest on the C stack (`pcall`, metamethods, `string.gsub` callbacks,
+`coroutine.resume`, `table.sort` comparators, the parser and the like) are
+limited twice: by their number (`LUAI_MAXCCALLS`, 200) and by the C stack the
+program actually has. Whichever is reached first ends the recursion with a
+catchable Lua error, "C stack overflow" (a deeply recursing pattern: "pattern
+too complex"; with `xpcall` the message handler then sees "C stack overflow").
+
+The second limit reads the size of the stack at run time, so a program chooses
+its depth with the size of its stack (`unsigned __stklen = 128 * 1024;`; the
+default of the C library is 256 KB). The last 32 KB of the stack are kept back
+for the work done on the deepest level and for the message handler; a program
+with less than 64 KB keeps back half of its stack.
+
+**Restriction:** code running in a `cthread` is on a stack of its own, whose
+bounds are not available. There only the count limit applies, so give such a
+thread enough stack for 200 nested calls.
+
+The tests in `test/mvs/` measure this on MVS (`mbt test --mvs`).
+
 ## Building
 
 Lua370 builds with [mbt](https://github.com/mvslovers/mbt) **3** (MVS Build

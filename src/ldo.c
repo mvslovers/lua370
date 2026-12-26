@@ -657,7 +657,8 @@ ccall (lua_State *L, StkId func, int nResults, l_uint32 inc)
 	L->nCcalls += inc;
 
 	// wtof("ldo.c:%s: if (l_unlikely(getCcalls(L) >= LUAI_MAXCCALLS))", __func__);
-	if (l_unlikely(getCcalls(L) >= LUAI_MAXCCALLS)) {
+	if (l_unlikely(getCcalls(L) >= LUAI_MAXCCALLS ||
+				   luaE_cstacklow(L, CSTACK_LEVEL))) {
 		// wtof("ldo.c:%s: checkstackp(L, 0, func)", __func__);
 		checkstackp(L, 0, func);  /* free any use of EXTRA_STACK */
 
@@ -887,7 +888,7 @@ LUA_API int lua_resume (lua_State *L, lua_State *from, int nargs,
   else if (L->status != LUA_YIELD)  /* ended with errors? */
     return resume_error(L, "cannot resume dead coroutine", nargs);
   L->nCcalls = (from) ? getCcalls(from) : 0;
-  if (getCcalls(L) >= LUAI_MAXCCALLS)
+  if (getCcalls(L) >= LUAI_MAXCCALLS || luaE_cstacklow(L, CSTACK_LEVEL))
     return resume_error(L, "C stack overflow", nargs);
   L->nCcalls++;
   luai_userstateresume(L, nargs);

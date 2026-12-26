@@ -181,6 +181,7 @@ static void dumpDebug (DumpState *D, const Proto *f) {
 
 
 static void dumpFunction (DumpState *D, const Proto *f, TString *psource) {
+  luaE_incCstack(D->L);  /* nested prototypes are nested C calls */
   if (D->strip || f->source == psource)
     dumpString(D, NULL);  /* no debug info or same source as its parent */
   else
@@ -195,6 +196,7 @@ static void dumpFunction (DumpState *D, const Proto *f, TString *psource) {
   dumpUpvalues(D, f);
   dumpProtos(D, f);
   dumpDebug(D, f);
+  D->L->nCcalls--;
 }
 
 

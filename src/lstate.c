@@ -156,23 +156,91 @@ void luaE_shrinkCI (lua_State *L) {
 
 
 /*
-** Called when 'getCcalls(L)' larger or equal to LUAI_MAXCCALLS.
-** If equal, raises an overflow error. If value is larger than
-** LUAI_MAXCCALLS (which means it is handling an overflow) but
-** not much larger, does not report an error (to allow overflow
-** handling to work).
+** {======================================================
+** The C stack
+**
+** LUAI_MAXCCALLS counts nested C calls, not the stack they take, so the
+** count is backed by a limit in bytes. The program properties area (PPA)
+** has the stack behind it and knows its length: the stack area is
+** [PPA, PPA + PPASTKLN), and it grows towards higher addresses.
+** =======================================================
+*/
+
+#if defined(__MVS__)
+
+#include "mvs/crt.h"
+
+/*
+** Bytes that have to be free to enter another level. What is below the
+** lowest of the marks derived from it covers whatever runs between two
+** checks. A small stack gives up half of its size at most.
+*/
+#define CSTACK_RESERVE	(32 * 1024)
+
+int luaE_cstacklow (lua_State *L, int mark) {
+  global_State *g = G(L);
+  char here;
+  const char *p = &here;
+  size_t reserve;
+  /* look the area up again for a call from outside Lua: a state may move
+     to another program, and with it to another stack */
+  if (p < g->cstkbase || p >= g->cstkend ||
+      (mark == CSTACK_LEVEL && getCcalls(L) <= 1)) {
+    CLIBPPA *ppa = __ppaget();
+    const char *base = (const char *)ppa;
+    /* a cthread runs on a stack of its own, while '__ppaget' answers with
+       the area of its owner; only the count limits it then */
+    if (ppa == NULL || p < base || p >= base + ppa->ppastkln) {
+      g->cstkbase = g->cstkend = NULL;  /* drop what was known before */
+      return 0;
+    }
+    g->cstkbase = base;
+    g->cstkend = base + ppa->ppastkln;
+  }
+  reserve = (g->cstkend - g->cstkbase) / 2;
+  if (reserve > CSTACK_RESERVE)
+    reserve = CSTACK_RESERVE;
+  reserve -= (reserve / 8) * mark;
+  return (size_t)(g->cstkend - p) < reserve;
+}
+
+#else
+
+int luaE_cstacklow (lua_State *L, int mark) {
+  UNUSED(L); UNUSED(mark);
+  return 0;  /* size of the stack not known */
+}
+
+#endif
+
+/* }====================================================== */
+
+
+/*
+** Called when 'getCcalls(L)' is larger or equal to LUAI_MAXCCALLS, or when
+** the C stack is running out. Up to LUAI_MAXCCALLS it raises an overflow
+** error. If the count is larger (which means it is handling an overflow)
+** but not much larger, and there is still stack left for it, it does not
+** report an error (to allow overflow handling to work).
 */
 void luaE_checkcstack (lua_State *L) {
-  if (getCcalls(L) == LUAI_MAXCCALLS)
+  if (getCcalls(L) <= LUAI_MAXCCALLS) {
+    /* the stack may run out before the count does: move the count to its
+       limit, so that the handling of this error is treated the same way.
+       (The error recovery restores it.) */
+    L->nCcalls += LUAI_MAXCCALLS - getCcalls(L);
     luaG_runerror(L, "C stack overflow");
-  else if (getCcalls(L) >= (LUAI_MAXCCALLS / 10 * 11))
+  }
+  else if (getCcalls(L) >= (LUAI_MAXCCALLS / 10 * 11) ||
+           luaE_cstacklow(L, CSTACK_HANDLER))
     luaD_throw(L, LUA_ERRERR);  /* error while handling stack error */
 }
 
 
 LUAI_FUNC void luaE_incCstack (lua_State *L) {
   L->nCcalls++;
-  if (l_unlikely(getCcalls(L) >= LUAI_MAXCCALLS))
+  if (l_unlikely(getCcalls(L) >= LUAI_MAXCCALLS ||
+                 luaE_cstacklow(L, CSTACK_LEVEL)))
     luaE_checkcstack(L);
 }
 
@@ -376,6 +444,7 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud) {
   g->ud = ud;
   g->warnf = NULL;
   g->ud_warn = NULL;
+  g->cstkbase = g->cstkend = NULL;
   g->mainthread = L;
   g->seed = luai_makeseed(L);
   g->gcstp = GCSTPGC;  /* no GC while building state */
