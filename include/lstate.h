@@ -117,6 +117,14 @@ typedef struct CallInfo CallInfo;
 #define nyci	(0x10000 | 1)
 
 
+/*
+** How much C stack 'luaE_cstacklow' still wants to see free (see lstate.c)
+*/
+#define CSTACK_LEVEL	0	/* to enter another level */
+#define CSTACK_PATTERN	1	/* for the pattern matcher to nest */
+#define CSTACK_HANDLER	2	/* for a level while handling an overflow */
+
+
 
 
 struct lua_longjmp;  /* defined in ldo.c */
@@ -300,6 +308,8 @@ typedef struct global_State {
   TString *strcache[STRCACHE_N][STRCACHE_M];  /* cache for strings in API */
   lua_WarnFunction warnf;  /* warning function */
   void *ud_warn;         /* auxiliary data to 'warnf' */
+  const char *cstkbase;  /* C stack area in use, [cstkbase, cstkend); */
+  const char *cstkend;   /* both NULL while none is known */
 } global_State;
 
 
@@ -403,6 +413,7 @@ LUAI_FUNC void luaE_incCstack (lua_State *L)									asm("LUAE0007");
 LUAI_FUNC void luaE_warning (lua_State *L, const char *msg, int tocont)			asm("LUAE0008");
 LUAI_FUNC void luaE_warnerror (lua_State *L, const char *where)					asm("LUAE0009");
 LUAI_FUNC int luaE_resetthread (lua_State *L, int status)						asm("LUAE0010");
+LUAI_FUNC int luaE_cstacklow (lua_State *L, int mark)							asm("LUAE0011");
 
 
 #endif

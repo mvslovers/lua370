@@ -706,10 +706,13 @@ LUALIB_API void luaL_unref (lua_State *L, int t, int ref) {
 ** =======================================================
 */
 
+/* the buffer is on the C stack, which is small here: not BUFSIZ */
+#define LOADBUFSIZE	1024
+
 typedef struct LoadF {
   int n;  /* number of pre-read characters */
   FILE *f;  /* file being read */
-  char buff[BUFSIZ];  /* area for reading file */
+  char buff[LOADBUFSIZE];  /* area for reading file */
 } LoadF;
 
 

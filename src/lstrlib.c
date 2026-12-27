@@ -24,6 +24,7 @@
 
 #include "lauxlib.h"
 #include "lualib.h"
+#include "lstate.h"
 
 
 /*
@@ -569,6 +570,11 @@ static const char *match_capture (MatchState *ms, const char *s, int l) {
 
 static const char *match (MatchState *ms, const char *s, const char *p) {
   if (l_unlikely(ms->matchdepth-- == 0))
+    luaL_error(ms->L, "pattern too complex");
+  /* nested matches are not counted as C calls: watch the stack here. (The
+     first level is covered by the check of the call that got us here.) */
+  if (ms->matchdepth < MAXCCALLS - 1 &&
+      l_unlikely(luaE_cstacklow(ms->L, CSTACK_PATTERN)))
     luaL_error(ms->L, "pattern too complex");
   init: /* using goto to optimize tail recursion */
   if (p != ms->p_end) {  /* end of pattern? */
