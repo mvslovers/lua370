@@ -12,6 +12,7 @@
 
 #include <errno.h>
 #include <locale.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -210,7 +211,7 @@ typedef struct hercpage {
 
 typedef char hercpage_is_one_page[sizeof(HERCPAGE) == HERC_PAGE ? 1 : -1];
 
-static void pgfree(HERCPAGE *w)
+static void pgfree(const HERCPAGE *w)
 {
     __asm__("\n"
 "         LA    1,0(,%0)       PGFREE R,A=(%0)\n"
@@ -310,7 +311,7 @@ static int os_herc(lua_State *L)
 
 	/* large enough to hold one whole page wherever it starts */
 	p = (char *)lua_newuserdatauv(L, 2 * HERC_PAGE - 1, 0);
-	w = (HERCPAGE *)(((unsigned)p + HERC_PAGE - 1) & ~(unsigned)(HERC_PAGE - 1));
+	w = (HERCPAGE *)(((uintptr_t)p + HERC_PAGE - 1) & ~(uintptr_t)(HERC_PAGE - 1));
 	memset(w, 0, sizeof(*w));
 	memcpy(w->cmd, cmd, cmdlen);
 	w->cmdlen  = (int)(0x40000000 | cmdlen);
@@ -328,11 +329,11 @@ static int os_herc(lua_State *L)
 		lua_pushstring(L, "ABEND S047 - Not APF Authorized");
 	}
 	else if (rc > 0xFFF) {
-		sprintf(w->resp, "ABEND S%03X", (rc >> 12) & 0xFFF);
+		snprintf(w->resp, sizeof(w->resp), "ABEND S%03X", (rc >> 12) & 0xFFF);
 		lua_pushstring(L, w->resp);
 	}
 	else if (rc) {
-		sprintf(w->resp, "ABEND U%04u", (rc & 0xFFF));
+		snprintf(w->resp, sizeof(w->resp), "ABEND U%04u", (rc & 0xFFF));
 		lua_pushstring(L, w->resp);
 	}
 	else if (!w->done) {
