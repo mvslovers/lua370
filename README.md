@@ -13,6 +13,17 @@ This project is maintained as part of the [mvslovers](https://github.com/mvslove
 - Dynamic module loading
 - EBCDIC-compatible (the lexer uses `LUA_USE_CTYPE=1` for EBCDIC source)
 
+## Console commands with `os.herc`
+
+`os.herc(cmd)` issues a Hercules command and returns its reply as a string.
+The program must be APF authorized. Without a reply it returns nil.
+
+- A command can be up to 255 characters long. A longer one is not issued;
+  the function returns a message instead.
+- A reply can be up to 3807 characters long. If it is longer, the function
+  returns the first 3807 characters and, as a second result, the number of
+  characters that did not fit.
+
 ## Recursion and the C stack
 
 Calls that nest on the C stack (`pcall`, metamethods, `string.gsub` callbacks,

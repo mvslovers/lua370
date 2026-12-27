@@ -12,6 +12,7 @@
 
 #include <errno.h>
 #include <locale.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -192,74 +193,168 @@ static int os_wtor(lua_State *L)
 	return results;	/* return number of reply srings we pushed on stack */
 }
 
-static int sendherc(const char *cmd, int cmdlen, char *resp, int respmax)
+#define HERC_PAGE	4096
+#define HERC_MAXCMD	255
+
+/* Work area of os.herc, exactly one page */
+typedef struct hercpage {
+	unsigned	ecb;			/* posted when the page is fixed */
+	int			fixrc;			/* return code of PGFIX */
+	int			fixed;			/* the page is fixed */
+	int			done;			/* the command was issued */
+	int			cmdlen;			/* command length and flags */
+	int			respmax;		/* in: size of resp, out: see more */
+	int			more;			/* respmax is what did not fit */
+	char		mask[4];		/* system mask */
+	char		cmd[HERC_MAXCMD + 1];
+	char		resp[HERC_PAGE - 32 - (HERC_MAXCMD + 1)];
+} HERCPAGE;
+
+typedef char hercpage_is_one_page[sizeof(HERCPAGE) == HERC_PAGE ? 1 : -1];
+
+static void pgfree(const HERCPAGE *w)
 {
-    int     rc;
-
-    cmdlen = (int)(0x40000000 | cmdlen);
-
-    __asm__("MODESET MODE=SUP,KEY=ZERO");
-
     __asm__("\n"
-"         L     2,%1           Command buffer\n"
-"         L     3,%3           Response buffer\n"
-"         L     4,%2           Command length\n"
-"         L     5,%4           Response length\n"
-"         LRA   2,0(2)\n"
-"         LRA   3,0(3)\n"
-"         DC    X'83240008'    Issue command with DIAG8\n"
-"         ST    4,%0           Save result\n"
-"*" : "=m"(rc) : "m"(cmd), "m"(cmdlen), "m"(resp), "m"(respmax)
-    : "2", "3", "4", "5");
-
-    __asm__("MODESET MODE=PROB,KEY=NZERO");
-
-    return rc;
+"         LA    1,0(,%0)       PGFREE R,A=(%0)\n"
+"         O     1,=X'20000000'\n"
+"         LA    15,1(,1)\n"
+"         SR    0,0            No ECB\n"
+"         SVC   113\n"
+"*" : : "r"(w) : "0", "1", "14", "15", "memory");
 }
 
+static int sendherc(HERCPAGE *w)
+{
+    __asm__("MODESET MODE=SUP,KEY=ZERO" : : : "0", "1", "14", "15", "memory");
+
+    __asm__("\n"
+"         LR    2,%0           Work area\n"
+"         LR    0,2            ECB, first word of the work area\n"
+"         LA    1,0(,2)        PGFIX R,A=(2),ECB=(0),LONG=N\n"
+"         O     1,=X'50000000'\n"
+"         LA    15,1(,1)\n"
+"         SVC   113\n"
+"         ST    15,4(,2)       Save return code\n"
+"*" : : "r"(w) : "0", "1", "2", "14", "15", "memory");
+
+    if (w->fixrc == 0 || w->fixrc == 8) {
+        w->fixed = 1;
+        if (w->fixrc == 8) {
+            __asm__("WAIT  ECB=(%0)" : : "r"(&w->ecb)
+                : "0", "1", "14", "15", "memory");
+        }
+    }
+
+    if (w->fixed && (w->ecb & 0x3FFFFFFF) == 0) {
+        __asm__("\n"
+"         LR    7,%0           Work area\n"
+"         LA    2,32(,7)       Command buffer\n"
+"         LA    3,288(,7)      Response buffer\n"
+"         L     4,16(,7)       Command length\n"
+"         L     5,20(,7)       Response length\n"
+"         SR    6,6            Response is complete\n"
+"         CLI   HERCEND+3,0    Refer to the end of the sequence\n"
+"         STNSM 28(7),X'FC'    Disable\n"
+"         LRA   2,0(,2)\n"
+"         BNZ   HERCEND\n"
+"         LRA   3,0(,3)\n"
+"         BNZ   HERCEND\n"
+"         DC    X'83240008'    Issue command with DIAG8\n"
+"         BZ    *+8\n"
+"         LA    6,1            Response did not fit\n"
+"         ST    5,20(,7)       Save response length\n"
+"         ST    6,24(,7)\n"
+"         MVI   15(7),1        Command was issued\n"
+"HERCEND  STOSM 28(7),X'03'    Enable\n"
+"*" : : "r"(w) : "2", "3", "4", "5", "6", "7", "memory");
+    }
+
+    if (w->fixed) {
+        pgfree(w);
+        w->fixed = 0;
+    }
+
+    __asm__("MODESET MODE=PROB,KEY=NZERO" : : : "0", "1", "14", "15", "memory");
+
+    return 0;
+}
+
+static int freeherc(const HERCPAGE *w)
+{
+    __asm__("MODESET MODE=SUP,KEY=ZERO" : : : "0", "1", "14", "15", "memory");
+    pgfree(w);
+    __asm__("MODESET MODE=PROB,KEY=NZERO" : : : "0", "1", "14", "15", "memory");
+
+    return 0;
+}
+
+/*
+** os.herc(cmd): returns the reply, and as a second result the number of
+** characters that did not fit when the reply is longer than the buffer.
+*/
 static int os_herc(lua_State *L)
 {
-    int     	rc      = 0;
-	const char *cmd 	= lua_tostring(L, 1);  /* convert it to string */
-    int     	cmdlen  = cmd ? strlen(cmd) : 0;
-    char 		resp[256];
+    int     	rc;
+    size_t  	cmdlen  = 0;
+	const char *cmd 	= lua_tolstring(L, 1, &cmdlen);  /* convert it to string */
     char    	*p;
+    HERCPAGE	*w;
 
-    memset(resp, 0, sizeof(resp));
+	if (!cmd || !cmdlen) {
+		lua_pushnil(L);
+		return 1;
+	}
+
+	if (cmdlen > HERC_MAXCMD) {
+		lua_pushfstring(L, "Command too long (%d characters, maximum %d)",
+			(int)cmdlen, HERC_MAXCMD);
+		return 1;
+	}
+
+	/* large enough to hold one whole page wherever it starts */
+	p = (char *)lua_newuserdatauv(L, 2 * HERC_PAGE - 1, 0);
+	w = (HERCPAGE *)(((uintptr_t)p + HERC_PAGE - 1) & ~(uintptr_t)(HERC_PAGE - 1));
+	memset(w, 0, sizeof(*w));
+	memcpy(w->cmd, cmd, cmdlen);
+	w->cmdlen  = (int)(0x40000000 | cmdlen);
+	w->respmax = sizeof(w->resp) - 1;
 
 	/* We have to use try() in case we're not APF authorized */
 
-	if (cmd && cmdlen) {
-		// wtof("%s: calling sendcmd(\"%s\")", __func__, cmd);
-		rc = try(sendherc, cmd, cmdlen, resp, sizeof(resp));
-		if ((unsigned)rc == 0x00047000) {
-			/* S047 Abend - Not Authorized */
-			sprintf(resp, "ABEND S047 - Not APF Authorized");
-		}
-		else if (rc > 0xFFF) {
-			sprintf(resp, "ABEND S%03X", (rc >> 12) & 0xFFF);
-		}
-		else if (rc) {
-			sprintf(resp, "ABEND U%04u", (rc & 0xFFF));
-		}
-		else {
-			// wtodumpf(resp, sizeof(resp), "RESP");
-			resp[sizeof(resp)-1]=0;
-			for(p=resp; *p; p++) {
-				if (*p == 0x25) {
-					*p = '\n';
-				}
-			}
-		}
-
-		// wtof("%s: rc=%d %08X resp=\"%s\"", __func__, rc, rc, resp);
+	rc = try(sendherc, w);
+	if (rc && w->fixed) {
+		(void)try(freeherc, w);
 	}
 
-	if (resp[0]) {
-		lua_pushstring(L, resp);
+	if ((unsigned)rc == 0x00047000) {
+		/* S047 Abend - Not Authorized */
+		lua_pushstring(L, "ABEND S047 - Not APF Authorized");
+	}
+	else if (rc > 0xFFF) {
+		snprintf(w->resp, sizeof(w->resp), "ABEND S%03X", (rc >> 12) & 0xFFF);
+		lua_pushstring(L, w->resp);
+	}
+	else if (rc) {
+		snprintf(w->resp, sizeof(w->resp), "ABEND U%04u", (rc & 0xFFF));
+		lua_pushstring(L, w->resp);
+	}
+	else if (!w->done) {
+		lua_pushfstring(L, "Command not issued, PGFIX RC=%d", w->fixrc);
+	}
+	else if (!w->resp[0]) {
+		lua_pushnil(L);
 	}
 	else {
-		lua_pushnil(L);
+		for (p = w->resp; *p; p++) {
+			if (*p == 0x25) {
+				*p = '\n';
+			}
+		}
+		lua_pushstring(L, w->resp);
+		if (w->more) {
+			lua_pushinteger(L, w->respmax);
+			return 2;
+		}
 	}
 
     return 1;
