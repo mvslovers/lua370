@@ -252,6 +252,7 @@ static int sendherc(HERCPAGE *w)
 "         L     4,16(,7)       Command length\n"
 "         L     5,20(,7)       Response length\n"
 "         SR    6,6            Response is complete\n"
+"         CLI   HERCEND+3,0    Refer to the end of the sequence\n"
 "         STNSM 28(7),X'FC'    Disable\n"
 "         LRA   2,0(,2)\n"
 "         BNZ   HERCEND\n"
@@ -277,7 +278,7 @@ static int sendherc(HERCPAGE *w)
     return 0;
 }
 
-static int freeherc(HERCPAGE *w)
+static int freeherc(const HERCPAGE *w)
 {
     __asm__("MODESET MODE=SUP,KEY=ZERO" : : : "0", "1", "14", "15", "memory");
     pgfree(w);
