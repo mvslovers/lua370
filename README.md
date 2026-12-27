@@ -38,6 +38,12 @@ the count limit applies, so give it enough stack for 200 nested calls.
 
 The tests in `test/mvs/` measure this on MVS (`mbt test --mvs`).
 
+## File names in `os.remove` and `os.rename`
+
+Both functions act on exactly one name. If a name contains `*`, they return
+nil, an error message and an error number, and nothing is done; `os.rename`
+checks both names. All other names are passed to the C library.
+
 ## Building
 
 Lua370 builds with [mbt](https://github.com/mvslovers/mbt) **3** (MVS Build
@@ -68,6 +74,7 @@ mbt build         # build the LUA + LUAC load modules (on the host)
 mbt build --all   # the modules + the liblua370.a library archive
 mbt deploy        # XMIT + upload + RECEIVE the modules into LUA370.DEV.LINKLIB (touches MVS)
 mbt package       # dist/: <ver>-load (modules) + <ver>-lib (archive + headers)
+mbt test          # host tests; mbt test --mvs runs all tests on MVS
 mbt clean         # remove build/ and dist/
 ```
 

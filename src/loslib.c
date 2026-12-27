@@ -24,6 +24,7 @@
 #include "lua.h"
 
 #include "lauxlib.h"
+#include "losfile.h"
 #include "lualib.h"
 
 
@@ -1244,19 +1245,6 @@ static int os_execute (lua_State *L) {
 }
 
 
-static int os_remove (lua_State *L) {
-  const char *filename = luaL_checkstring(L, 1);
-  return luaL_fileresult(L, remove(filename) == 0, filename);
-}
-
-
-static int os_rename (lua_State *L) {
-  const char *fromname = luaL_checkstring(L, 1);
-  const char *toname = luaL_checkstring(L, 2);
-  return luaL_fileresult(L, rename(fromname, toname) == 0, NULL);
-}
-
-
 static int os_tmpname (lua_State *L) {
   char buff[LUA_TMPNAMBUFSIZE];
   int err;
@@ -1653,8 +1641,8 @@ static const luaL_Reg syslib[] = {
   {"herc",		os_herc},
   {"listcat",   os_listcat},
   {"pdslist",   os_pdslist},
-  {"remove",    os_remove},
-  {"rename",    os_rename},
+  {"remove",    luai_osremove},
+  {"rename",    luai_osrename},
   {"setlocale", os_setlocale},
   {"storage",   os_storage},
   {"time",      os_time},
