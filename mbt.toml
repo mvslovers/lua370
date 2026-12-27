@@ -48,6 +48,11 @@ host = false
 sources = ["test/mvs/tststk.c", "src/*.c"]
 fixtures = { LUAFIX = ["test/fixtures/small"] }
 
+# needs SVC 244 to authorize itself
+[test.TSTHERC]
+host = false
+sources = ["test/mvs/tstherc.c", "src/*.c"]
+
 [test.TSTSTKC]
 host = false
 sources = ["test/mvs/tststkc.c", "src/*.c"]
