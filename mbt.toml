@@ -13,6 +13,11 @@ mbt = "3.0"
 [build]
 cflags = ["-O0", "-DLUA_USE_C89", "-DLUA_USE_JUMPTABLE=0", "-DLUA_USE_CTYPE=1"]
 
+# src/loslib.c and src/loadlib.c contain S/370 instructions or MVS services.
+[build.host]
+sources = ["test/hostdbl/libm.c"]
+replace = { "src/loslib.c" = "test/hostdbl/loslib.c" }
+
 [module.LUA]
 rent = false
 reus = false
@@ -41,6 +46,7 @@ headers = [
 [tests]
 rent = false
 reus = false
+exclude = ["test/hostdbl/libm.c", "test/hostdbl/loslib.c"]   # used by [build.host]
 
 # MVS only: the tests read the program properties area.
 [test.TSTSTK]
@@ -56,3 +62,8 @@ sources = ["test/mvs/tststkc.c", "src/*.c"]
 host = false
 sources = ["test/mvs/tststkh.c", "src/*.c"]
 fixtures = { LUAFIX = ["test/fixtures/small"] }
+
+# Host and MVS. Brings its own remove() and rename().
+[test.TSTOSNAM]
+sources = ["test/tstosnam.c", "src/*.c"]
+exclude = ["src/linit.c", "src/loadlib.c", "src/lmathlib.c"]
