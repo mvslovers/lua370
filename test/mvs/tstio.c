@@ -18,6 +18,8 @@
 #include "lauxlib.h"
 #include "lualib.h"
 
+#define DSNSIZE 60              /* quoted name, or DD:name */
+
 #define FB80 "w,recfm=fb,lrecl=80,blksize=800,space=trk(1,1)"
 
 static char hlq[24];            /* 'USERID.LUATEST without the final quote */
@@ -147,16 +149,17 @@ static int run(lua_State *L, const char *chunk)
     return r;
 }
 
+/* buf has DSNSIZE bytes */
 static char *dsname(char *buf, const char *name)
 {
-    sprintf(buf, "%s.%s'", hlq, name);
+    snprintf(buf, DSNSIZE, "%s.%s'", hlq, name);
     return buf;
 }
 
 /* create a data set, with one line of text if there is any */
 static int make(const char *name, const char *mode, const char *text)
 {
-    char  dsn[60];
+    char  dsn[DSNSIZE];
     FILE *f = fopen(dsname(dsn, name), mode);
     int   ok;
 
@@ -175,11 +178,11 @@ static int close_bad(lua_State *L)
     return 1;
 }
 
-/* the global BAD: blocks of 800 and 400 read as blocks of 80.  A block size in the
-   mode counts for a DD only. */
+/* the global BAD: blocks of 800 and 400 read as blocks of 80.  A block size
+   in the mode counts for a DD only. */
 static int open_bad(lua_State *L)
 {
-    char         dsn[60];
+    char         dsn[DSNSIZE];
     luaL_Stream *p = (luaL_Stream *)lua_newuserdata(L, sizeof(*p));
 
     p->closef = NULL;
@@ -190,7 +193,7 @@ static int open_bad(lua_State *L)
         printf("  %s: not allocated\n", dsn + 1);
         return 0;
     }
-    sprintf(dsn, "DD:%s", baddd);
+    snprintf(dsn, sizeof(dsn), "DD:%s", baddd);
     p->f = fopen(dsn, "r,recfm=fb,lrecl=80,blksize=80");
     if (p->f == NULL) {
         printf("  %s: %s\n", dsn, strerror(errno));
@@ -209,7 +212,7 @@ int main(int argc, char **argv)
     static const char *const names[] = { "S", "V", "FULL", "P", "BAD" };
     lua_State *L = luaL_newstate();
     ACEE      *acee = racf_get_acee();
-    char       dsn[60];
+    char       dsn[DSNSIZE];
     unsigned   i;
 
     (void)argc;
@@ -219,8 +222,8 @@ int main(int argc, char **argv)
     if (L == NULL || acee == NULL)
         return mbt_test_summary("TSTIO");
     luaL_openlibs(L);
-    sprintf(dsn, "%.*s", acee->aceeuser[0], acee->aceeuser + 1);
-    sprintf(hlq, "'%.*s.LUATEST", (int)strcspn(dsn, " "), dsn);
+    snprintf(dsn, sizeof(dsn), "%.*s", acee->aceeuser[0], acee->aceeuser + 1);
+    snprintf(hlq, sizeof(hlq), "'%.*s.LUATEST", (int)strcspn(dsn, " "), dsn);
     lua_pushstring(L, hlq);
     lua_setglobal(L, "HLQ");
     CHECK(luaL_dostring(L, helpers) == LUA_OK, "helpers");
