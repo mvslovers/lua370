@@ -53,9 +53,13 @@ The tests in `test/mvs/` measure this on MVS (`mbt test --mvs`).
 
 Both functions act on exactly one name. If a name contains `*`, they return
 nil, an error message and an error number, and nothing is done; `os.rename`
-checks both names. All other names are passed to the C library, which refuses
-what is not a data set name, also one with a blank in front of it, with error
-number 22.
+checks both names. All other names are passed to the C library. It refuses,
+with error number 22, a name with a character that no data set name has, such as
+a blank (also one in front of the name) or a comma, and a name of more than 44
+characters. A name that passes this check can still fail, for example because
+the data set does not exist or a qualifier has more than 8 characters. There is
+no error number of its own then: the message and the number are left over from
+an earlier call.
 
 ## Building
 
