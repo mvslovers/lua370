@@ -72,3 +72,12 @@ fixtures = { LUAFIX = ["test/fixtures/small"] }
 [test.TSTOSNAM]
 sources = ["test/tstosnam.c", "src/*.c"]
 exclude = ["src/linit.c", "src/loadlib.c", "src/lmathlib.c"]
+
+# Host and MVS.
+[test.TSTNAMES]
+sources = ["test/tstnames.c", "src/*.c"]
+exclude = ["src/linit.c", "src/loadlib.c", "src/lmathlib.c"]
+
+[test.TSTSTKN]
+host = false
+sources = ["test/mvs/tststkn.c", "src/*.c"]
