@@ -53,7 +53,9 @@ The tests in `test/mvs/` measure this on MVS (`mbt test --mvs`).
 
 Both functions act on exactly one name. If a name contains `*`, they return
 nil, an error message and an error number, and nothing is done; `os.rename`
-checks both names. All other names are passed to the C library.
+checks both names. All other names are passed to the C library, which refuses
+what is not a data set name, also one with a blank in front of it, with error
+number 22.
 
 ## Building
 
