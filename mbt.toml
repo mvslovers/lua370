@@ -81,3 +81,7 @@ exclude = ["src/linit.c", "src/loadlib.c", "src/lmathlib.c"]
 [test.TSTSTKN]
 host = false
 sources = ["test/mvs/tststkn.c", "src/*.c"]
+
+[test.TSTIO]
+host = false
+sources = ["test/mvs/tstio.c", "src/*.c"]
