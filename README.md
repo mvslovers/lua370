@@ -64,8 +64,8 @@ run on MVS to build it.
 
 ### Prerequisites
 
-- The **cc370** host toolchain, 1.4.0 or later (a GCC 3.4.6 fork: `cc370`,
-  `as370`, `ar370`, `ld370`), with the **libc370** 2.6.1 or later sysroot
+- The **cc370** host toolchain, 1.6.5 or later (a GCC 3.4.6 fork: `cc370`,
+  `as370`, `ar370`, `ld370`), with the **libc370** 2.30.3 or later sysroot
   installed into it (the C runtime plus `mvs/racf.h` / `ibm/mvs/ihaacee.h`).
 - **mbt** 3.0 on your `PATH` (a single binary from the
   [mbt releases](https://github.com/mvslovers/mbt/releases)). `mbt doctor`
