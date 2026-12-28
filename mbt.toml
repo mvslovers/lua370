@@ -6,8 +6,8 @@ version = "1.2.0-dev"
 kind = "application"
 
 [toolchain]
-cc370 = "1.4.0"
-libc370 = "2.6.1"
+cc370 = "1.6.6"
+libc370 = "2.30.3"
 mbt = "3.0"
 
 [build]
@@ -81,3 +81,7 @@ exclude = ["src/linit.c", "src/loadlib.c", "src/lmathlib.c"]
 [test.TSTSTKN]
 host = false
 sources = ["test/mvs/tststkn.c", "src/*.c"]
+
+[test.TSTIO]
+host = false
+sources = ["test/mvs/tstio.c", "src/*.c"]
